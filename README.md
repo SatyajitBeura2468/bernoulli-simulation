@@ -1,5 +1,5 @@
 # 🌬️ Bernoulli's Principle Interactive Simulation  
-An engaging, real-time physics demo to visualize **Bernoulli's Principle** — built with love ❤️ and precision ⚙️ by **© Satyajit_Beura_2025**.
+An engaging, real-time physics demo to visualize **Bernoulli's Principle** — built with love ❤️ and precision ⚙️ by **Satyajit Beura**.
 
 ---
 
