@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bernoulli Interactive Simulation</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#0b1020;
+      --panel:#121933;
+      --card:#0f1530;
+      --ink:#e8ebff;
+      --muted:#9fb0ff;
+      --accent:#7aa2ff;
+      --good:#00d4a6;
+      --warn:#ffb020;
+      --danger:#ff5a7a;
+      --glass:rgba(255,255,255,0.06);
+      --shadow:0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family:Inter, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1200px 600px at 70% -10%, #1a2454, transparent), var(--bg);
+      color:var(--ink);
+      overflow:hidden;
+    }
+    .app{
+      display:grid; grid-template-columns: 380px 1fr; grid-template-rows: 74px 1fr 44px; height:100vh; gap:14px; padding:14px;
+    }
+    header{
+      grid-column:1/3; display:flex; align-items:center; justify-content:space-between; padding:10px 16px; background:var(--glass); border:1px solid rgba(255,255,255,.08); border-radius:16px; box-shadow:var(--shadow);
+      backdrop-filter: blur(8px);
+    }
+    header h1{margin:0; font-size:18px; letter-spacing:.2px}
+    .tabs{display:flex; gap:8px}
+    .tab{padding:8px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.08); background:#0e1531; cursor:pointer; user-select:none; transition:.2s; font-weight:600; color:var(--muted)}
+    .tab.active{background:linear-gradient(135deg,#1c2b6b,#0e1531); color:#fff; box-shadow:0 8px 20px rgba(14,21,49,.4), inset 0 1px 0 rgba(255,255,255,.04)}
+
+    .sidebar{ background:var(--panel); border-radius:18px; box-shadow:var(--shadow); padding:14px; overflow:auto;}
+    .card{ background:var(--card); border:1px solid rgba(255,255,255,.07); border-radius:16px; padding:12px; box-shadow:var(--shadow); margin-bottom:12px}
+    .card h3{margin:0 0 8px 0; font-size:13px; color:var(--muted); letter-spacing:.3px; text-transform:uppercase}
+
+    .control{display:grid; grid-template-columns: 1fr 80px; gap:10px; align-items:center; margin:8px 0}
+    .control label{font-size:14px}
+    .control input[type=range]{width:100%}
+    .value{font-variant-numeric: tabular-nums; text-align:right; color:#e6eeff}
+    .btns{display:flex; gap:8px; flex-wrap:wrap}
+    button{background:linear-gradient(135deg,#20306e,#141b3f); color:#fff; border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:8px 12px; cursor:pointer; box-shadow:var(--shadow); font-weight:600}
+    button.ghost{background:transparent}
+
+    .canvas-wrap{ position:relative; background:radial-gradient(800px 400px at 50% -150px, rgba(122,162,255,.2), transparent), #0a1024; border-radius:18px; border:1px solid rgba(255,255,255,.06); box-shadow:var(--shadow); overflow:hidden }
+    canvas{ display:block; width:100%; height:100% }
+
+    .legend{ position:absolute; right:16px; top:16px; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.1); padding:8px; border-radius:8px; font-size:12px; backdrop-filter: blur(6px);}
+    .legend .bar{ width:14px; height:180px; background:linear-gradient(180deg, #1e90ff, #ff1744); border-radius:6px; margin:6px auto; border:1px solid rgba(255,255,255,.1)}
+
+    .readout{ display:grid; grid-template-columns: repeat(2, 1fr); gap:10px }
+    .readout .row{display:flex; justify-content:space-between; font-size:13px; padding:6px 8px; background:rgba(255,255,255,.04); border-radius:10px}
+
+    footer{ grid-column:1/3; display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--glass); border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:10px 12px; box-shadow:var(--shadow)}
+    footer small{ color:var(--muted) }
+    .equation{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size:13px; padding:6px 8px; background:rgba(255,255,255,.05); border-radius:10px }
+
+    .tooltip{
+      position:absolute; pointer-events:none; padding:8px 10px; font-size:12px; background:rgba(0,0,0,.65); border:1px solid rgba(255,255,255,.15); border-radius:10px; transform: translate(-50%, -130%); white-space:nowrap; display:none
+    }
+    .tests-pass{color:var(--good)}
+    .tests-fail{color:var(--danger)}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Bernoulli Interactive Lab</h1>
+      <div class="tabs">
+        <div class="tab active" data-scene="venturi">Venturi Tube</div>
+        <div class="tab" data-scene="airfoil">Airfoil & Lift</div>
+        <div class="tab" data-scene="atomizer">Atomizer (Sprayer)</div>
+      </div>
+    </header>
+
+    <aside class="sidebar">
+      <div class="card">
+        <h3>Controls</h3>
+        <div id="controls"></div>
+        <div class="btns">
+          <button id="playPause">Pause</button>
+          <button id="reset" class="ghost">Reset</button>
+          <button id="randomize" class="ghost">Randomize</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Bernoulli Readout</h3>
+        <div class="readout" id="readout"></div>
+      </div>
+
+      <div class="card">
+        <h3>Equation (Ideal, incompressible, steady)</h3>
+        <div class="equation">P + ½ ρ v² + ρ g h = constant</div>
+        <p style="color:var(--muted); font-size:13px; line-height:1.4; margin-top:8px">
+          This sim shows how pressure drops where flow speeds up. Colors map pressure (blue = higher, red = lower). Particles reveal velocity. Toggle scenes to see three classic setups.
+        </p>
+      </div>
+
+      <div class="card">
+        <h3>Self‑Tests</h3>
+        <div class="btns" style="margin-bottom:8px">
+          <button id="runTests">Run Self‑Tests</button>
+        </div>
+        <pre id="testOutput" style="background:rgba(255,255,255,.05); padding:10px; border-radius:10px; max-height:160px; overflow:auto; font-size:12px; line-height:1.4; margin:0"></pre>
+      </div>
+    </aside>
+
+    <main class="canvas-wrap" id="stage">
+      <canvas id="view"></canvas>
+      <div class="legend">
+        <div style="text-align:center; font-weight:600">Pressure</div>
+        <div class="bar"></div>
+        <div style="display:flex; justify-content:space-between; gap:8px">
+          <span>High</span><span>Low</span>
+        </div>
+      </div>
+      <div class="tooltip" id="tip"></div>
+    </main>
+
+    <footer>
+      <small>
+        Drag your mouse over the flow to probe local values. Assumes laminar, incompressible flow with no losses (teaching model). For real flows, viscosity & compressibility matter.
+      </small>
+      <div style="display:flex; gap:10px; align-items:center">
+        <small>Made for you with ❤ — Bernoulli vibes.</small>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // --- Utility helpers ---
+    const clamp = (x, a, b)=> Math.max(a, Math.min(b, x));
+    const lerp = (a,b,t)=> a + (b-a)*t;
+    const map = (x, a1, a2, b1, b2)=> b1 + (x-a1)*(b2-b1)/(a2-a1);
+
+    // --- Canvas sizing ---
+    const canvas = document.getElementById('view');
+    const ctx = canvas.getContext('2d');
+    const stage = document.getElementById('stage');
+    const tip = document.getElementById('tip');
+
+    function resize(){
+      const r = stage.getBoundingClientRect();
+      canvas.width = Math.floor(r.width * devicePixelRatio);
+      canvas.height = Math.floor((r.height) * devicePixelRatio);
+      canvas.style.width = r.width + 'px';
+      canvas.style.height = r.height + 'px';
+      ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // --- Global sim state ---
+    let running = true;
+    let scene = 'venturi';
+
+    const g = 9.81; // m/s^2
+    const P0 = 101325; // Pa reference at inlet
+
+    // Controls factory
+    const controlsDiv = document.getElementById('controls');
+    const readoutDiv = document.getElementById('readout');
+    const testOutput = document.getElementById('testOutput');
+
+    function makeSlider(key, label, min, max, step, value, suffix, transform, inv){
+      const wrap = document.createElement('div');
+      wrap.className = 'control';
+      const lab = document.createElement('label');
+      lab.innerHTML = label;
+      const span = document.createElement('div');
+      span.className = 'value';
+      const input = document.createElement('input');
+      input.type = 'range'; input.min = min; input.max = max; input.step = step; input.value = value;
+      wrap.appendChild(lab); wrap.appendChild(span);
+      const row2 = document.createElement('div'); row2.style.gridColumn = '1 / 3';
+      row2.appendChild(input); wrap.appendChild(row2);
+      controlsDiv.appendChild(wrap);
+      const getVal = ()=> transform? transform(parseFloat(input.value)) : parseFloat(input.value);
+      const fmt = (v)=> (Math.abs(v) >= 1000 ? v.toFixed(0) : Math.abs(v) >= 100 ? v.toFixed(1) : Math.abs(v) >= 10 ? v.toFixed(2) : v.toFixed(3));
+      const updateSpan = ()=> span.textContent = fmt(getVal()) + (suffix||'');
+      input.addEventListener('input', ()=>{ updateSpan(); });
+      updateSpan();
+      return { key, input, get: getVal, set: (x)=>{ input.value = inv? inv(x): x; updateSpan(); } };
+    }
+
+    // Particles for flow visualization
+    class Particle {
+      constructor(field){ this.field = field; this.reset(true); }
+      reset(randomX=false){
+        const {w,h} = this.field;
+        this.x = randomX? Math.random()*w : 5;
+        this.y = map(Math.random(), 0,1, this.field.top(this.x)+4, this.field.bottom(this.x)-4);
+        this.alpha = Math.random()*0.5 + 0.5;
+      }
+      step(dt){
+        // IMPORTANT: Do NOT destructure methods, to keep 'this' binding intact
+        const v = this.field.vx(this.x, this.y);
+        this.x += v*dt*60; // scale for visibility
+        // Keep inside channel
+        const t = this.field.top(this.x)+2, b = this.field.bottom(this.x)-2;
+        if(this.y < t) this.y = t;
+        if(this.y > b) this.y = b;
+        if(this.x > this.field.w-5) this.reset(false);
+      }
+      draw(ctx){
+        ctx.globalAlpha = this.alpha;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 1.4, 0, Math.PI*2); ctx.fillStyle = '#e8f0ff'; ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Base FlowField class
+    class FlowField {
+      constructor(){ this.w = 100; this.h = 100; }
+      configure(w,h){ this.w = w; this.h = h; return this; }
+      top(x){ return 0 }
+      bottom(x){ return this.h }
+      area(x){ return (this.bottom(x)-this.top(x)); }
+      vx(x,y){ return 0 }
+      pressure(x){ return P0 }
+    }
+
+    // Venturi scene
+    class VenturiField extends FlowField{
+      constructor(params){
+        super(); this.params = params; // {Q, R1, R2, rho}
+      }
+      shape(x){ // returns half-height (radius) at x
+        const {R1, R2} = this.params;
+        const w = this.w;
+        const a = w*0.2, c = w*0.8; // segments
+        if(x < a){
+          return lerp(R1, R2, x/a);
+        } else if (x <= c){
+          return R2; // throat
+        } else {
+          return lerp(R2, R1, map(x, c, w, 0, 1));
+        }
+      }
+      top(x){ return this.h/2 - this.shape(x); }
+      bottom(x){ return this.h/2 + this.shape(x); }
+      area(x){ return 2*this.shape(x); } // unit depth (2D), proportional
+      vx(x,y){
+        const {Q} = this.params;
+        return Q / this.area(x); // continuity (2D proxy)
+      }
+      P_at_area(A){
+        // Using Bernoulli between inlet (A1,P0,v1) and local A
+        const {rho, Q} = this.params;
+        const A1 = this.area(5);
+        const v1 = Q/A1;
+        const v = Q/A;
+        return P0 + 0.5*rho*(v1*v1 - v*v);
+      }
+      pressure(x){ return this.P_at_area(this.area(x)); }
+    }
+
+    // Airfoil scene (conceptual velocity field)
+    class AirfoilField extends FlowField{
+      constructor(params){ super(); this.params = params; }
+      camber(x){ // simple bump
+        const L = this.w*0.8; const x0 = this.w*0.1; const t = clamp((x-x0)/L,0,1);
+        const thickness = this.h*0.06*(Math.sin(Math.PI*t));
+        const camber = this.h*0.04*Math.sin(Math.PI*t);
+        return { thickness, camber };
+      }
+      top(x){ const {thickness, camber} = this.camber(x); return this.h*0.5 - camber - thickness; }
+      bottom(x){ const {thickness, camber} = this.camber(x); return this.h*0.5 - camber + thickness; }
+      area(x){ return this.h - (this.bottom(x)-this.top(x)); }
+      vx(x,y){
+        const {Vinf, k} = this.params;
+        // Speed up near top surface (toy model)
+        const dTop = Math.max(0, y - this.top(x));
+        const dBot = Math.max(0, this.bottom(x) - y);
+        const influence = clamp((dTop - dBot) / (this.h*0.1), -1, 1);
+        return Math.max(0.2, Vinf * (1 + k * influence));
+      }
+      pressure(x){
+        const {rho, Vinf} = this.params;
+        const vLocal = this.vx(x, (this.top(x)+this.bottom(x))/2);
+        return P0 + 0.5*rho*(Vinf*Vinf - vLocal*vLocal);
+      }
+    }
+
+    // Atomizer scene (jet inducing suction)
+    class AtomizerField extends FlowField{
+      constructor(params){ super(); this.params = params; }
+      top(x){ return this.h*0.35; }
+      bottom(x){ return this.h*0.65; }
+      nozzle(x){ return {x: this.w*0.25, width: 14}; }
+      tube(x){ return {x: this.w*0.28, y: this.h*0.65, r: 8}; }
+      area(x){ return this.bottom(x)-this.top(x); }
+      vx(x,y){
+        const {Q, jetGain} = this.params; const A = this.area(x);
+        let v = Q/A;
+        const nz = this.nozzle();
+        if(Math.abs(x - nz.x) < nz.width){ v *= jetGain; }
+        return v;
+      }
+      pressure(x){
+        const {rho, Q, jetGain} = this.params; const A1 = this.area(5); const v1 = Q/A1;
+        let v = Q/this.area(x);
+        const nz = this.nozzle(); if(Math.abs(x - nz.x) < nz.width){ v *= jetGain; }
+        return P0 + 0.5*rho*(v1*v1 - v*v);
+      }
+    }
+
+    // Scene manager
+    let field; let particles=[]; let params={}; let sliders={};
+
+    function setScene(name){
+      scene = name;
+      controlsDiv.innerHTML = '';
+      particles = [];
+      if(name==='venturi'){
+        params = { Q: 180, R1: 90, R2: 35, rho: 1000 };
+        sliders.Q = makeSlider('Q','Flow rate Q (arb.)', 40, 400, 1, params.Q, '');
+        sliders.R1 = makeSlider('R1','Inlet radius (px)', 60, 140, 1, params.R1, ' px');
+        sliders.R2 = makeSlider('R2','Throat radius (px)', 15, 80, 1, params.R2, ' px');
+        sliders.rho = makeSlider('rho','Density ρ (kg/m³)', 0.1, 1500, 1, params.rho, ' kg/m³');
+        field = new VenturiField(params).configure(canvas.width/devicePixelRatio - 40, canvas.height/devicePixelRatio - 40);
+      } else if(name==='airfoil'){
+        params = { Vinf: 4.0, k: 0.9, rho: 1.225 };
+        sliders.Vinf = makeSlider('Vinf','Free-stream speed V∞', 0.5, 8, 0.1, params.Vinf, ' m/s');
+        sliders.k = makeSlider('k','Surface acceleration (k)', 0, 1.5, 0.01, params.k, '');
+        sliders.rho = makeSlider('rho','Air density ρ (kg/m³)', 0.5, 1.6, 0.01, params.rho, ' kg/m³');
+        field = new AirfoilField(params).configure(canvas.width/devicePixelRatio - 40, canvas.height/devicePixelRatio - 40);
+      } else if(name==='atomizer'){
+        params = { Q: 130, rho: 1.225, jetGain: 6.0 };
+        sliders.Q = makeSlider('Q','Main jet flow (arb.)', 30, 250, 1, params.Q, '');
+        sliders.jetGain = makeSlider('jetGain','Jet acceleration', 1, 10, 0.1, params.jetGain, '×');
+        sliders.rho = makeSlider('rho','Air density ρ (kg/m³)', 0.5, 1.6, 0.01, params.rho, ' kg/m³');
+        field = new AtomizerField(params).configure(canvas.width/devicePixelRatio - 40, canvas.height/devicePixelRatio - 40);
+      }
+      // particles
+      const count = 900;
+      for(let i=0;i<count;i++) particles.push(new Particle(field));
+      updateReadout();
+    }
+
+    function updateParamsFromSliders(){
+      for(const k in sliders){ params[k] = sliders[k].get(); }
+    }
+
+    function colorForPressure(P){
+      // Map around typical range
+      const Pmin = P0 - 6000, Pmax = P0 + 6000; // visualize contrast
+      const t = clamp((P - Pmin)/(Pmax - Pmin), 0, 1);
+      // blue -> cyan -> green -> yellow -> red
+      const r = Math.floor(255 * t);
+      const g = Math.floor(255 * Math.min(1, 2*Math.abs(t-0.5)));
+      const b = Math.floor(255 * (1-t));
+      return `rgb(${r},${g},${b})`;
+    }
+
+    function drawVenturiExtras(){
+      const {w,h} = field; const ox=20, oy=20;
+      ctx.save(); ctx.translate(ox,oy);
+      // Pipe walls
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath();
+      ctx.moveTo(0, field.top(0));
+      for(let x=0;x<=w;x+=2) ctx.lineTo(x, field.top(x));
+      for(let x=w;x>=0;x-=2) ctx.lineTo(x, field.bottom(x));
+      ctx.closePath(); ctx.fill();
+
+      // Pressure color bands
+      for(let x=0;x<=w;x+=2){
+        const P = field.pressure(x);
+        ctx.fillStyle = colorForPressure(P);
+        const t = field.top(x), b = field.bottom(x);
+        ctx.fillRect(x, t, 2, b-t);
+      }
+
+      // Particles
+      particles.forEach(p=>{ p.draw(ctx); });
+
+      // Taps & manometer U-tube
+      const tap1x = 30, tap2x = w*0.5; // inlet vs throat
+      const tapY = field.top(tap1x)-14;
+      ctx.strokeStyle = '#9fb0ff'; ctx.lineWidth = 2;
+      // tap lines
+      ctx.beginPath(); ctx.moveTo(tap1x, field.top(tap1x)); ctx.lineTo(tap1x, tapY); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tap2x, field.top(tap2x)); ctx.lineTo(tap2x, tapY); ctx.stroke();
+
+      // U tube
+      const Ux = w - 80, Uy = field.bottom(w-10) + 40; const Ur = 30;
+      ctx.strokeStyle = '#7aa2ff'; ctx.lineWidth = 2; ctx.beginPath();
+      ctx.moveTo(Ux-Ur, Uy-100); ctx.lineTo(Ux-Ur, Uy-Ur); ctx.arc(Ux, Uy-Ur, Ur, Math.PI, 0); ctx.lineTo(Ux+Ur, Uy-100); ctx.stroke();
+      // Heights based on pressure difference ΔP = ρ*g*Δh (water manometer)
+      const rho_m = 1000; // water
+      const P1 = field.pressure(tap1x), P2 = field.pressure(tap2x);
+      const dP = P1 - P2; const dH = clamp(dP/(rho_m*g), -60, 60);
+      // Fill levels
+      ctx.fillStyle = 'rgba(122,162,255,0.6)';
+      ctx.fillRect(Ux-Ur+2, Uy-60 - dH, Ur-2, 60 + dH);
+      ctx.fillRect(Ux+2, Uy-60 + dH, Ur-2, 60 - dH);
+      ctx.fillStyle = '#9fb0ff'; ctx.fillText('Manometer Δh ≈ ' + dH.toFixed(1) + ' m', Ux-Ur-10, Uy-110);
+
+      ctx.restore();
+    }
+
+    function drawAirfoilExtras(){
+      const {w,h} = field; const ox=20, oy=20; ctx.save(); ctx.translate(ox,oy);
+      // Free stream background color by pressure
+      for(let x=0;x<=w;x+=2){
+        const P = field.pressure(x);
+        ctx.fillStyle = colorForPressure(P);
+        ctx.fillRect(x, 0, 2, h);
+      }
+      // Airfoil body (negative space)
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.beginPath();
+      ctx.moveTo(0, field.bottom(0));
+      for(let x=0;x<=w;x+=2) ctx.lineTo(x, field.bottom(x));
+      for(let x=w;x>=0;x-=2) ctx.lineTo(x, field.top(x));
+      ctx.closePath(); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      // Outline
+      ctx.strokeStyle = '#e8ebff'; ctx.lineWidth = 2; ctx.beginPath();
+      ctx.moveTo(0, field.bottom(0));
+      for(let x=0;x<=w;x+=2) ctx.lineTo(x, field.bottom(x));
+      for(let x=w;x>=0;x-=2) ctx.lineTo(x, field.top(x));
+      ctx.closePath(); ctx.stroke();
+      // Particles
+      particles.forEach(p=> p.draw(ctx));
+      // Lift arrow (heuristic from pressure difference)
+      const Ptop = avgPressureSlice(field, 0.45, true);
+      const Pbot = avgPressureSlice(field, 0.55, false);
+      const dP = Pbot - Ptop; const lift = clamp(dP/80, 10, 140);
+      const cx = w*0.55, cy = h*0.35;
+      drawArrow(ctx, cx, cy, cx, cy - lift, '#00d4a6');
+      ctx.fillStyle = '#9fb0ff'; ctx.fillText('Lift ∝ ΔP (bottom - top)', cx - 60, cy - lift - 10);
+      ctx.restore();
+    }
+
+    function drawAtomizerExtras(){
+      const {w,h} = field; const ox=20, oy=20; ctx.save(); ctx.translate(ox,oy);
+      // Duct
+      ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(0, field.top(0), w, field.bottom(0)-field.top(0));
+      // Pressure color
+      for(let x=0;x<=w;x+=2){ const P = field.pressure(x); ctx.fillStyle = colorForPressure(P); ctx.fillRect(x, field.top(x), 2, field.bottom(x)-field.top(x)); }
+      // Nozzle and tube
+      const nz = field.nozzle();
+      ctx.fillStyle = '#e8ebff'; ctx.fillRect(nz.x - nz.width, field.top(0), nz.width, field.bottom(0)-field.top(0));
+      const tb = field.tube();
+      ctx.beginPath(); ctx.arc(tb.x, tb.y, tb.r, 0, Math.PI*2); ctx.fill();
+      // Particles
+      particles.forEach(p=> p.draw(ctx));
+      // Suction indicator
+      const Pjet = field.pressure(nz.x);
+      const Pambient = P0;
+      const dP = Pambient - Pjet;
+      drawArrow(ctx, tb.x, tb.y+40, tb.x, tb.y-20, dP>0 ? '#00d4a6' : '#ff5a7a');
+      ctx.fillStyle = '#9fb0ff'; ctx.fillText('Suction ∝ (Pₐₘb - Pjet)', tb.x - 60, tb.y - 28);
+      ctx.restore();
+    }
+
+    function avgPressureSlice(field, frac, topSlice=true){
+      const {w,h} = field; let sum=0, n=0; // y-range omitted in toy model
+      for(let x=w*0.2; x<=w*0.8; x+=4){
+        const P = field.pressure(x);
+        sum += P; n++;
+      }
+      return sum/Math.max(1,n);
+    }
+
+    function drawArrow(ctx, x1,y1,x2,y2,color){
+      const ang = Math.atan2(y2-y1, x2-x1);
+      ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+      const ah = 8;
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - ah*Math.cos(ang - Math.PI/6), y2 - ah*Math.sin(ang - Math.PI/6));
+      ctx.lineTo(x2 - ah*Math.cos(ang + Math.PI/6), y2 - ah*Math.sin(ang + Math.PI/6));
+      ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+    }
+
+    function updateReadout(){
+      readoutDiv.innerHTML = '';
+      const addRow = (k,v)=>{
+        const row = document.createElement('div'); row.className = 'row';
+        const a = document.createElement('div'); a.textContent = k;
+        const b = document.createElement('div'); b.textContent = v; row.appendChild(a); row.appendChild(b);
+        readoutDiv.appendChild(row);
+      }
+      if(scene==='venturi'){
+        const A1 = field.area(5), A2 = field.area(field.w*0.5);
+        const v1 = params.Q/A1, v2 = params.Q/A2;
+        const P1 = field.pressure(5), P2 = field.pressure(field.w*0.5);
+        addRow('v₁ (inlet)', v1.toFixed(2)+' m/s');
+        addRow('v₂ (throat)', v2.toFixed(2)+' m/s');
+        addRow('P₁ (inlet)', P1.toFixed(0)+' Pa');
+        addRow('P₂ (throat)', P2.toFixed(0)+' Pa');
+        addRow('ΔP = P₁ - P₂', (P1-P2).toFixed(0)+' Pa');
+      } else if(scene==='airfoil'){
+        const V = params.Vinf; const Ptop = avgPressureSlice(field, 0.45, true), Pbot = avgPressureSlice(field, 0.55, false);
+        addRow('V∞', V.toFixed(2)+' m/s');
+        addRow('P̄(top region)', Ptop.toFixed(0)+' Pa');
+        addRow('P̄(bottom region)', Pbot.toFixed(0)+' Pa');
+        addRow('ΔP (bot-top)', (Pbot-Ptop).toFixed(0)+' Pa');
+      } else if(scene==='atomizer'){
+        const Pjet = field.pressure(field.w*0.25);
+        addRow('Jet region P', Pjet.toFixed(0)+' Pa');
+        addRow('Ambient P', P0.toFixed(0)+' Pa');
+        addRow('Suction ΔP', (P0-Pjet).toFixed(0)+' Pa');
+      }
+    }
+
+    // Interaction: hover probe
+    let mouse = {x:0,y:0, inside:false};
+    stage.addEventListener('mousemove', (e)=>{
+      const r = stage.getBoundingClientRect();
+      mouse.x = (e.clientX - r.left) * (canvas.width/canvas.clientWidth);
+      mouse.y = (e.clientY - r.top) * (canvas.height/canvas.clientHeight);
+      mouse.inside = true;
+    });
+    stage.addEventListener('mouseleave', ()=>{ mouse.inside=false; tip.style.display='none'; });
+
+    // Buttons
+    document.getElementById('playPause').onclick = ()=>{ running = !running; document.getElementById('playPause').textContent = running? 'Pause' : 'Play'; };
+    document.getElementById('reset').onclick = ()=> setScene(scene);
+    document.getElementById('randomize').onclick = ()=>{
+      if(scene==='venturi'){
+        sliders.Q.set( map(Math.random(),0,1,60,360) );
+        sliders.R1.set( map(Math.random(),0,1,80,130) );
+        sliders.R2.set( map(Math.random(),0,1,20,70) );
+      } else if(scene==='airfoil'){
+        sliders.Vinf.set( map(Math.random(),0,1,0.8,7.5) );
+        sliders.k.set( map(Math.random(),0,1,0.2,1.3) );
+      } else if(scene==='atomizer'){
+        sliders.Q.set( map(Math.random(),0,1,40,220) );
+        sliders.jetGain.set( map(Math.random(),0,1,2,9) );
+      }
+      updateParamsFromSliders(); updateReadout();
+    };
+
+    // Tabs switching
+    document.querySelectorAll('.tab').forEach(el=>{
+      el.addEventListener('click', ()=>{
+        document.querySelectorAll('.tab').forEach(t=> t.classList.remove('active'));
+        el.classList.add('active');
+        setScene(el.dataset.scene);
+      });
+    });
+
+    // --- Self‑tests (basic runtime checks) ---
+    function runSelfTests(){
+      const prevRunning = running; running = false;
+      const prevScene = scene;
+      const scenes = ['venturi','airfoil','atomizer'];
+      let log = [];
+      const ok = (name)=> log.push(`✅ ${name}`);
+      const fail = (name, err)=> log.push(`❌ ${name}: ${err?.message||err}`);
+      try{
+        scenes.forEach(sn=>{
+          setScene(sn);
+          // Test 1: Field methods return finite numbers
+          try{
+            for(let i=0;i<5;i++){
+              const x = field.w * (0.1 + 0.16*i);
+              const y = (field.top(x)+field.bottom(x))/2;
+              const v = field.vx(x,y);
+              const P = field.pressure(x);
+              if(!isFinite(v) || !isFinite(P)) throw new Error('Non-finite values');
+            }
+            ok(`Scene '${sn}': field.vx/pressure finite`);
+          } catch(e){ fail(`Scene '${sn}': field.vx/pressure`, e); }
+
+          // Test 2: Particle steps without throwing and moves forward
+          try{
+            const p = new Particle(field);
+            const x0 = p.x; p.step(0.016);
+            if(!(p.x >= x0)) throw new Error('Particle did not advance');
+            ok(`Scene '${sn}': particle stepping`);
+          } catch(e){ fail(`Scene '${sn}': particle stepping`, e); }
+
+          // Test 3 (Venturi only): throat has higher speed and lower pressure
+          if(sn==='venturi'){
+            try{
+              const A1 = field.area(5), A2 = field.area(field.w*0.5);
+              const P1 = field.pressure(5), P2 = field.pressure(field.w*0.5);
+              if(!(A2 < A1)) throw new Error('Throat area not < inlet area');
+              if(!(P1 > P2)) throw new Error('Pressure not lower at throat');
+              ok(`Scene '${sn}': ΔP consistent with Bernoulli`);
+            } catch(e){ fail(`Scene '${sn}': ΔP check`, e); }
+          }
+        });
+
+        // Test 4: Global mouse object sanity
+        try{
+          if(typeof mouse !== 'object' || !('x' in mouse) || !('inside' in mouse)) throw new Error('mouse object missing fields');
+          ok('Global mouse object available');
+        } catch(e){ fail('Global mouse object', e); }
+
+      } finally {
+        // Restore prior scene
+        setScene(prevScene);
+        running = prevRunning;
+        testOutput.textContent = log.join('\n');
+        testOutput.className = log.some(s=>s.startsWith('❌')) ? 'tests-fail' : 'tests-pass';
+      }
+    }
+
+    document.getElementById('runTests').addEventListener('click', runSelfTests);
+
+    // Main loop
+    let last = performance.now();
+    function loop(now){
+      const dt = Math.min(0.033, (now-last)/1000); last = now;
+      updateParamsFromSliders();
+      field.configure(canvas.width/devicePixelRatio - 40, canvas.height/devicePixelRatio - 40);
+      // Update particles velocities to new field
+      if(running){ particles.forEach(p=> p.step(dt)); }
+
+      // Draw background
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.save(); ctx.translate(20,20);
+
+      // Scene renders
+      if(scene==='venturi') drawVenturiExtras();
+      else if(scene==='airfoil') drawAirfoilExtras();
+      else drawAtomizerExtras();
+
+      ctx.restore();
+
+      // Tooltip probe
+      if(mouse.inside){
+        const localX = mouse.x/devicePixelRatio - 20; const localY = mouse.y/devicePixelRatio - 20;
+        const inside = localX>=0 && localY>=0 && localX<=field.w && localY<=field.h;
+        if(inside){
+          const v = field.vx(localX, localY);
+          const P = field.pressure(localX);
+          tip.style.display='block';
+          tip.style.left = (mouse.x/devicePixelRatio) + 'px';
+          tip.style.top = (mouse.y/devicePixelRatio) + 'px';
+          tip.innerHTML = `v ≈ ${v.toFixed(2)} m/s<br>P ≈ ${P.toFixed(0)} Pa`;
+        } else { tip.style.display='none'; }
+      }
+
+      updateReadout();
+      requestAnimationFrame(loop);
+    }
+
+    setScene('venturi');
+    requestAnimationFrame(loop);
+    // Auto-run tests on load once
+    setTimeout(runSelfTests, 200);
+  </script>
+</body>
+</html>
