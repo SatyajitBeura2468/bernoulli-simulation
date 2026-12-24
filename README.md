@@ -49,4 +49,4 @@ Student • Aspiring Astrophysicist • Science Enthusiast
 ---
 
 ## 📝 License
-This project is released under the **MIT License** — feel free to use, modify, and share with proper credit to **© Satyajit_Beura_2025**.
+This project is released under the **Apache License 2.0**. See [LICENSE](LICENSE) for the full terms. © Satyajit_Beura_2025.
